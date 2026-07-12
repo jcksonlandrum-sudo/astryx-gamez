@@ -824,6 +824,19 @@ const htmlURL = "https://cdn.jsdelivr.net/gh/%67%6e%2d%6d%61%74%68/html@main";
 let zones = [];
 let popularityData = {};
 const featuredContainer = document.getElementById('featuredZones');
+function escapeHTML(value) {
+    return String(value ?? "").replace(/[&<>"']/g, ch => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+    }[ch]));
+}
+function sanitizeURL(value) {
+    const url = String(value ?? "").trim();
+    return /^(https?:|mailto:)/i.test(url) ? url : "#";
+}
 function toTitleCase(str) {
   return str.replace(
     /\w\S*/g,
@@ -1126,7 +1139,7 @@ function openZone(file) {
             document.getElementById('zoneId').textContent = file.id;
             document.getElementById('zoneAuthor').textContent = "by " + file.author;
             if (file.authorLink) {
-                document.getElementById('zoneAuthor').href = file.authorLink;
+                document.getElementById('zoneAuthor').href = sanitizeURL(file.authorLink);
             }
             zoneViewer.style.display = "block";
             try {
@@ -1405,7 +1418,7 @@ function cloakIcon(url) {
     if ((url+"").trim().length === 0) {
         link.href = "favicon.png";
     } else {
-        link.href = url;
+        link.href = sanitizeURL(url);
     }
     document.head.appendChild(link);
 }
@@ -1616,14 +1629,14 @@ function showZoneInfo() {
 }).format(date);
         popupBody.innerHTML = `
         <p>
-        <b>Id</b>: ${id}<br>
-        <b>Name</b>: ${idjson.name}<br>
-        ${idjson.author?`<b>Game Author</b>: ${idjson.author}<br>`:""}
-        ${idjson.authorLink?`<b>Game Author Link</b>: <a style="color:#FFFF00;" href=${idjson.authorLink}>${idjson.authorLink}</a><br>`:""}
-        ${idjson.special?`<b>Tags</b>: ${idjson.special}<br>`:""}
-        <b>Gn-Math Adder</b>: ${json.at(-1).commit.author.name}<br>
-        <b>Date Added</b>: ${formatteddate}<br>
-        <b>Times Played (Globally)</b>: ${Number(stats).toLocaleString("en-US")}
+        <b>Id</b>: ${escapeHTML(id)}<br>
+        <b>Name</b>: ${escapeHTML(idjson.name)}<br>
+        ${idjson.author?`<b>Game Author</b>: ${escapeHTML(idjson.author)}<br>`:""}
+        ${idjson.authorLink?`<b>Game Author Link</b>: <a style="color:#FFFF00;" href="${escapeHTML(sanitizeURL(idjson.authorLink))}">${escapeHTML(idjson.authorLink)}</a><br>`:""}
+        ${idjson.special?`<b>Tags</b>: ${escapeHTML(idjson.special)}<br>`:""}
+        <b>Gn-Math Adder</b>: ${escapeHTML(json.at(-1).commit.author.name)}<br>
+        <b>Date Added</b>: ${escapeHTML(formatteddate)}<br>
+        <b>Times Played (Globally)</b>: ${escapeHTML(Number(stats).toLocaleString("en-US"))}
         </p>`;
     })
 }
