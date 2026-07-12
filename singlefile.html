@@ -180,28 +180,7 @@ header {
     color: var(--text-muted);
 }
 
-#sortOptions {
-    padding: 0.875rem 1rem;
-    border: 0;
-    border-radius: var(--radius);
-    background: var(--glass);
-    backdrop-filter: blur(20px);
-    color: var(--text-muted);
-    font-size: 15px;
-    cursor: pointer;
-    outline: none;
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    min-width: 130px;
-    box-shadow: var(--shadow-sm);
-}
-
-#sortOptions:hover {
-    background: var(--text);
-    transform: translateY(-1px);
-    box-shadow: var(--shadow);
-    color: var(--glass);
-}
-
+#sortOptions,
 #filterOptions {
     padding: 0.875rem 1rem;
     border: 0;
@@ -217,6 +196,7 @@ header {
     box-shadow: var(--shadow-sm);
 }
 
+#sortOptions:hover,
 #filterOptions:hover {
     background: var(--text);
     transform: translateY(-1px);
@@ -824,6 +804,14 @@ const htmlURL = "https://cdn.jsdelivr.net/gh/%67%6e%2d%6d%61%74%68/html@main";
 let zones = [];
 let popularityData = {};
 const featuredContainer = document.getElementById('featuredZones');
+const popupOverlay = document.getElementById('popupOverlay');
+const popupTitle = document.getElementById('popupTitle');
+const popupBody = document.getElementById('popupBody');
+
+function resolveZoneAssetUrl(url) {
+    return url.replace("{COVER_URL}", coverURL).replace("{HTML_URL}", htmlURL);
+}
+
 function toTitleCase(str) {
   return str.replace(
     /\w\S*/g,
@@ -874,7 +862,7 @@ async function listZones() {
                     if (zone.url.startsWith("http")) {
                         window.open(zone.url, "_blank");
                     } else {
-                        const url = zone.url.replace("{COVER_URL}", coverURL).replace("{HTML_URL}", htmlURL);
+                        const url = resolveZoneAssetUrl(zone.url);
                         fetch(url+"?t="+Date.now()).then(response => response.text()).then(html => {
                             document.documentElement.innerHTML = html;
                             const popup = document.createElement("div");
@@ -993,34 +981,31 @@ function sortZones() {
     displayZones(zones);
 }
 
-function displayFeaturedZones(featuredZones) {
-    featuredContainer.innerHTML = "";
-    featuredZones.forEach((file, index) => {
-        const zoneItem = document.createElement("div");
-        zoneItem.className = "zone-item";
-        zoneItem.onclick = () => openZone(file);
-        const img = document.createElement("img");
-        img.dataset.src = file.cover.replace("{COVER_URL}", coverURL).replace("{HTML_URL}", htmlURL);
-        img.alt = file.name;
-        img.loading = "lazy";
-        img.className = "lazy-zone-img";
-        zoneItem.appendChild(img);
-        const button = document.createElement("button");
-        button.textContent = file.name;
-        button.onclick = (event) => {
-            event.stopPropagation();
-            openZone(file);
-        };
-        zoneItem.appendChild(button);
-        featuredContainer.appendChild(zoneItem);
-    });
-    if (featuredContainer.innerHTML === "") {
-        featuredContainer.innerHTML = "No featured zones found.";
-    } else {
-        document.getElementById("allZonesSummary").textContent = `Featured Zones (${featuredZones.length})`;
-    }
+function createZoneItem(file) {
+    const zoneItem = document.createElement("div");
+    zoneItem.className = "zone-item";
+    zoneItem.onclick = () => openZone(file);
 
-    const lazyImages = document.querySelectorAll('#featuredZones img.lazy-zone-img');
+    const img = document.createElement("img");
+    img.dataset.src = resolveZoneAssetUrl(file.cover);
+    img.alt = file.name;
+    img.loading = "lazy";
+    img.className = "lazy-zone-img";
+    zoneItem.appendChild(img);
+
+    const button = document.createElement("button");
+    button.textContent = file.name;
+    button.onclick = (event) => {
+        event.stopPropagation();
+        openZone(file);
+    };
+    zoneItem.appendChild(button);
+
+    return zoneItem;
+}
+
+function observeLazyImages(target) {
+    const lazyImages = target.querySelectorAll('img.lazy-zone-img');
     const imageObserver = new IntersectionObserver((entries, observer) => {
         entries.forEach(entry => {
             if (entry.isIntersecting && !zoneViewer.hidden) {
@@ -1039,51 +1024,32 @@ function displayFeaturedZones(featuredZones) {
         imageObserver.observe(img);
     });
 }
-function displayZones(zones) {
-    container.innerHTML = "";
-    zones.forEach((file, index) => {
-        const zoneItem = document.createElement("div");
-        zoneItem.className = "zone-item";
-        zoneItem.onclick = () => openZone(file);
-        const img = document.createElement("img");
-        img.dataset.src = file.cover.replace("{COVER_URL}", coverURL).replace("{HTML_URL}", htmlURL);
-        img.alt = file.name;
-        img.loading = "lazy";
-        img.className = "lazy-zone-img";
-        zoneItem.appendChild(img);
-        const button = document.createElement("button");
-        button.textContent = file.name;
-        button.onclick = (event) => {
-            event.stopPropagation();
-            openZone(file);
-        };
-        zoneItem.appendChild(button);
-        container.appendChild(zoneItem);   
-    });
-    if (container.innerHTML === "") {
-        container.innerHTML = "No zones found.";
-    } else {
-        document.getElementById("allSummary").textContent = `All Zones (${zones.length})`;
+
+function renderZoneList(target, zoneList, emptyMessage, summaryId, summaryLabel) {
+    target.innerHTML = "";
+    zoneList.forEach(file => target.appendChild(createZoneItem(file)));
+
+    if (zoneList.length === 0) {
+        target.textContent = emptyMessage;
+        return;
     }
 
-    const lazyImages = document.querySelectorAll('img.lazy-zone-img');
-    const imageObserver = new IntersectionObserver((entries, observer) => {
-        entries.forEach(entry => {
-            if (entry.isIntersecting && !zoneViewer.hidden) {
-                const img = entry.target;
-                img.src = img.dataset.src;
-                img.classList.remove("lazy-zone-img");
-                observer.unobserve(img);
-            }
-        });
-    }, {
-        rootMargin: "100px", 
-        threshold: 0.1
-    });
+    document.getElementById(summaryId).textContent = `${summaryLabel} (${zoneList.length})`;
+    observeLazyImages(target);
+}
 
-    lazyImages.forEach(img => {
-        imageObserver.observe(img);
-    });
+function displayFeaturedZones(featuredZones) {
+    renderZoneList(
+        featuredContainer,
+        featuredZones,
+        "No featured zones found.",
+        "allZonesSummary",
+        "Featured Zones"
+    );
+}
+
+function displayZones(zoneList) {
+    renderZoneList(container, zoneList, "No zones found.", "allSummary", "All Zones");
 }
 
 function filterZones2() {
@@ -1112,7 +1078,7 @@ function openZone(file) {
     if (file.url.startsWith("http")) {
         window.open(file.url, "_blank");
     } else {
-        const url = file.url.replace("{COVER_URL}", coverURL).replace("{HTML_URL}", htmlURL);
+        const url = resolveZoneAssetUrl(file.url);
         fetch(url+"?t="+Date.now()).then(response => response.text()).then(html => {
             if (zoneFrame.contentDocument === null) {
                 zoneFrame = document.createElement("iframe");
@@ -1141,7 +1107,7 @@ function openZone(file) {
 
 function aboutBlank() {
     const newWindow = window.open("about:blank", "_blank");
-    let zone = zones.find(zone => zone.id + '' === document.getElementById('zoneId').textContent).url.replace("{COVER_URL}", coverURL).replace("{HTML_URL}", htmlURL);
+    let zone = resolveZoneAssetUrl(zones.find(zone => zone.id + '' === document.getElementById('zoneId').textContent).url);
     fetch(zone+"?t="+Date.now()).then(response => response.text()).then(html => {
         if (newWindow) {
             newWindow.document.open();
@@ -1419,49 +1385,35 @@ function cloakName(string) {
 
 function tabCloak() {
     closePopup();
-    document.getElementById('popupTitle').textContent = "Tab Cloak";
-    const popupBody = document.getElementById('popupBody');
-    popupBody.innerHTML = `
+    showPopup("Tab Cloak", `
         <label for="tab-cloak-textbox" style="font-weight: bold;">Set Tab Title:</label><br>
         <input type="text" id="tab-cloak-textbox" placeholder="Enter new tab name..." oninput="cloakName(this.value)">
         <br><br><br><br>
         <label for="tab-cloak-textbox" style="font-weight: bold;">Set Tab Icon:</label><br>
         <input type="text" id="tab-cloak-textbox" placeholder="Enter new tab icon..." oninput='cloakIcon(this.value)'>
         <br><br><br>
-    `;
-    popupBody.contentEditable = false;
-    document.getElementById('popupOverlay').style.display = "flex";
+    `);
 }
 
 const settings = document.getElementById('settings');
 settings.addEventListener('click', () => {
-    document.getElementById('popupTitle').textContent = "Settings";
-    const popupBody = document.getElementById('popupBody');
-    popupBody.innerHTML = `
+    showPopup("Settings", `
     <button class="settings-button" onclick="darkMode()">Toggle Dark Mode</button>
     <br><br>
     <button class="settings-button" onclick="tabCloak()">Tab Cloak</button>
     <br>
-    `;
-    popupBody.contentEditable = false;
-    document.getElementById('popupOverlay').style.display = "flex";
+    `);
 });
 
 
 function showContact() {
-    document.getElementById('popupTitle').textContent = "Contact";
-    const popupBody = document.getElementById('popupBody');
-    popupBody.innerHTML = `
+    showPopup("Contact", `
     <p>Discord: https://discord.gg/NAFw4ykZ7n</p>
-    <p>Email: gn.math.business@gmail.com</p>`;
-    popupBody.contentEditable = false;
-    document.getElementById('popupOverlay').style.display = "flex";
+    <p>Email: gn.math.business@gmail.com</p>`);
 }
 
 function loadPrivacy() {
-    document.getElementById('popupTitle').textContent = "Privacy Policy";
-    const popupBody = document.getElementById('popupBody');
-    popupBody.innerHTML = `
+    showPopup("Privacy Policy", `
         <div style="max-height: 60vh; overflow-y: auto;">
             <h2>PRIVACY POLICY</h2>
             <p>Last updated Feburary 20, 2026</p>
@@ -1491,15 +1443,11 @@ function loadPrivacy() {
             
             <p><strong>How do you exercise your rights?</strong> The easiest way to exercise your rights is by submitting a data subject access request, or by contacting us. We will consider and act upon any request in accordance with applicable data protection laws.</p>
         </div>
-    `;
-    popupBody.contentEditable = false;
-    document.getElementById('popupOverlay').style.display = "flex";
+    `);
 }
 
 function loadDMCA() {
-    document.getElementById('popupTitle').textContent = "DMCA";
-    const popupBody = document.getElementById('popupBody');
-    popupBody.innerHTML = `
+    showPopup("DMCA", `
         <div class="dmca-content">
             <p>
                 If you own or developed a game that is on <strong>Astryx Games</strong> 
@@ -1523,9 +1471,7 @@ function loadDMCA() {
                 If you are going to do an email, please show proof you own the game before I have to ask.
             </p>
         </div>
-    `;
-    popupBody.contentEditable = false;
-    document.getElementById('popupOverlay').style.display = "flex";
+    `);
 }
 
 let _allStatsCache = null;
@@ -1596,15 +1542,11 @@ async function getStats(id) {
 
 function showZoneInfo() {
     let id = Number(document.getElementById('zoneId').textContent);
-    document.getElementById('popupTitle').textContent = "Info";
-    const popupBody = document.getElementById('popupBody');
-    popupBody.innerHTML = `<p>Loading...</p>`
-    popupBody.contentEditable = false;
-    document.getElementById('popupOverlay').style.display = "flex";
+    showPopup("Info", `<p>Loading...</p>`);
     fetch(`https://api.github.com/repos/%67%6e%2d%6d%61%74%68/html/commits?path=${id}.html`).then(res => res.json()).then(async json => {
         let stats = await getStats (id);
         idjson = zones.filter(a=>a.id===id)[0]
-        document.getElementById('popupTitle').textContent = `${idjson.name} Info`;
+        popupTitle.textContent = `${idjson.name} Info`;
         const date = new Date(json.at(-1).commit.author.date);
         let formatteddate = new Intl.DateTimeFormat("en-US", {
   month: "long",
@@ -1628,8 +1570,15 @@ function showZoneInfo() {
     })
 }
 
+function showPopup(title, content) {
+    popupTitle.textContent = title;
+    popupBody.innerHTML = content;
+    popupBody.contentEditable = false;
+    popupOverlay.style.display = "flex";
+}
+
 function closePopup() {
-    document.getElementById('popupOverlay').style.display = "none";
+    popupOverlay.style.display = "none";
 }
 listZones();
 
