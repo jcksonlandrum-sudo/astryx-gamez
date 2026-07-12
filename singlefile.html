@@ -837,7 +837,9 @@ async function listZones() {
       let sha;
         try {
           sharesponse = await fetch("https://api.github.com/repos/%67%6e%2d%6d%61%74%68/assets/commits?t="+Date.now());
-        } catch (error) {}
+        } catch (error) {
+          console.warn("Failed to fetch asset commits, falling back:", error);
+        }
         if (sharesponse && sharesponse.status === 200) {
           try {
             shajson = await sharesponse.json();
@@ -854,7 +856,9 @@ async function listZones() {
                         zonesURL = `https://cdn.jsdelivr.net/gh/%67%6e%2d%6d%61%74%68/assets@${sha}/zones.json`;
                     }
                 }
-            } catch(error) {}
+            } catch(error) {
+                console.warn("Failed to fetch fallback sha, using default zones URL:", error);
+            }
           }
         }
         const response = await fetch(zonesURL+"?t="+Date.now());
@@ -919,7 +923,9 @@ async function listZones() {
                 }
             }
         }
-        } catch(error){}
+        } catch(error){
+            console.warn("Failed to handle zone navigation from URL:", error);
+        }
         let alltags = [];
         for (const obj of json) {
             if (Array.isArray(obj.special)) {
@@ -1133,7 +1139,9 @@ function openZone(file) {
                 const url = new URL(window.location);
                 url.searchParams.set('id', file.id);
                 history.pushState(null, '', url.toString());
-            } catch(error){}
+            } catch(error){
+                console.warn("Failed to update history state:", error);
+            }
             zoneViewer.hidden = true;
         }).catch(error => alert("Failed to load zone: " + error));
     }
@@ -1141,14 +1149,28 @@ function openZone(file) {
 
 function aboutBlank() {
     const newWindow = window.open("about:blank", "_blank");
-    let zone = zones.find(zone => zone.id + '' === document.getElementById('zoneId').textContent).url.replace("{COVER_URL}", coverURL).replace("{HTML_URL}", htmlURL);
-    fetch(zone+"?t="+Date.now()).then(response => response.text()).then(html => {
+    const zoneEntry = zones.find(zone => zone.id + '' === document.getElementById('zoneId').textContent);
+    if (!zoneEntry) {
+        alert("Could not find the current zone to open.");
+        if (newWindow) newWindow.close();
+        return;
+    }
+    const zone = zoneEntry.url.replace("{COVER_URL}", coverURL).replace("{HTML_URL}", htmlURL);
+    fetch(zone+"?t="+Date.now()).then(response => {
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+        }
+        return response.text();
+    }).then(html => {
         if (newWindow) {
             newWindow.document.open();
             newWindow.document.write(html);
             newWindow.document.close();
         }
-    })
+    }).catch(error => {
+        if (newWindow) newWindow.close();
+        alert("Failed to open zone: " + error);
+    });
 }
 
 function closeZone() {
@@ -1159,12 +1181,23 @@ function closeZone() {
     const url = new URL(window.location);
     url.searchParams.delete('id');
     history.pushState(null, '', url.toString());
-    } catch(error){}
+    } catch(error){
+        console.warn("Failed to update history state:", error);
+    }
 }
 
 function downloadZone() {
-    let zone = zones.find(zone => zone.id + '' === document.getElementById('zoneId').textContent);
-    fetch(zone.url.replace("{HTML_URL}", htmlURL)+"?t="+Date.now()).then(res => res.text()).then(text => {
+    const zone = zones.find(zone => zone.id + '' === document.getElementById('zoneId').textContent);
+    if (!zone) {
+        alert("Could not find the current zone to download.");
+        return;
+    }
+    fetch(zone.url.replace("{HTML_URL}", htmlURL)+"?t="+Date.now()).then(res => {
+        if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`);
+        }
+        return res.text();
+    }).then(text => {
         const blob = new Blob([text], {
             type: "text/plain;charset=utf-8"
         });
@@ -1176,7 +1209,7 @@ function downloadZone() {
         a.click();
         document.body.removeChild(a);
         URL.revokeObjectURL(url);
-    });
+    }).catch(error => alert("Failed to download zone: " + error));
 }
 
 function fullscreenZone() {
@@ -1221,6 +1254,7 @@ function sanitizeData(obj, maxStringLen = 1000, maxArrayLen = 10000) {
   }
 
 async function saveData() {
+  try {
     alert("This might take a while, dont touch anything other than this OK button");
     const result = {};
     result.cookies = document.cookie;
@@ -1302,13 +1336,22 @@ async function saveData() {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+  } catch (error) {
+    console.error(error);
+    alert("Failed to save data: " + error);
+  }
   }
   
   async function loadData(event) {
     const file = event.target.files[0];
     if (!file) return;
     const reader = new FileReader();
+    reader.onerror = () => {
+        console.error(reader.error);
+        alert("Failed to read file: " + reader.error);
+    };
     reader.onload = async function (e) {
+      try {
         const data = JSON.parse(e.target.result);
         if (data.cookies) {
             data.cookies.split(';').forEach(cookie => {
@@ -1390,6 +1433,10 @@ async function saveData() {
             }
           }
         alert("Data loaded");
+      } catch (error) {
+        console.error(error);
+        alert("Failed to load data: " + error);
+      }
     };
     alert("This might take a while, dont touch anything other than this OK button");
     reader.readAsText(file);
@@ -1601,7 +1648,12 @@ function showZoneInfo() {
     popupBody.innerHTML = `<p>Loading...</p>`
     popupBody.contentEditable = false;
     document.getElementById('popupOverlay').style.display = "flex";
-    fetch(`https://api.github.com/repos/%67%6e%2d%6d%61%74%68/html/commits?path=${id}.html`).then(res => res.json()).then(async json => {
+    fetch(`https://api.github.com/repos/%67%6e%2d%6d%61%74%68/html/commits?path=${id}.html`).then(res => {
+        if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`);
+        }
+        return res.json();
+    }).then(async json => {
         let stats = await getStats (id);
         idjson = zones.filter(a=>a.id===id)[0]
         document.getElementById('popupTitle').textContent = `${idjson.name} Info`;
@@ -1625,7 +1677,10 @@ function showZoneInfo() {
         <b>Date Added</b>: ${formatteddate}<br>
         <b>Times Played (Globally)</b>: ${Number(stats).toLocaleString("en-US")}
         </p>`;
-    })
+    }).catch(error => {
+        console.error(error);
+        popupBody.innerHTML = `<p>Failed to load zone info: ${error}</p>`;
+    });
 }
 
 function closePopup() {
@@ -1644,10 +1699,15 @@ HTMLCanvasElement.prototype.toDataURL = function (...args) {
         if (privacy) {
           loadPrivacy()
         }
-      } catch (error) {}
+      } catch (error) {
+        console.warn("Failed to load privacy view:", error);
+      }
     </script>
     <script>
-      navigator.serviceWorker.register(location.protocol + '//' + location.hostname + '/sw.js')
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register(location.protocol + '//' + location.hostname + '/sw.js')
+          .catch(error => console.error('Service worker registration failed:', error));
+      }
     </script>
 </body>
 </html>
